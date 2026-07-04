@@ -59,7 +59,7 @@ if is_mac:
             "CFBundleDisplayName": "EchoTalk",
             "CFBundleExecutable": "echo-talk",
             "CFBundleIdentifier": "com.sadai.echotalk",
-            "CFBundleShortVersionString": "0.1.0",
+            "CFBundleShortVersionString": "0.0.1",
             "CFBundleVersion": "1",
             "LSMinimumSystemVersion": "12.0",
             "LSUIElement": True,  # background agent, no Dock icon
