@@ -1,0 +1,20 @@
+{
+  "_comment": "EchoTalk config. Copy to ~/.echo-talk/config.json and edit. The LLM uses the OpenAI-compatible /v1/chat/completions API, so llm_base_url can point at ollama, OpenAI, xAI/Grok, LM Studio, vLLM, etc. Env vars (see notes) override these.",
+  "jetson_ip": "10.0.0.100",
+  "_inference_url_note": "Leave blank to derive: http://<jetson_ip>:18001/inference",
+  "inference_url": "",
+  "_llm_base_url_note": "Leave blank to derive http://<jetson_ip>:11434 (ollama). OpenAI: https://api.openai.com ; xAI/Grok: https://api.x.ai ; LM Studio: http://localhost:1234/v1",
+  "llm_base_url": "",
+  "_llm_api_key_note": "Bearer token for the LLM API. Leave blank for local ollama; required for hosted providers. Env: ECHOTALK_LLM_API_KEY (or OPENAI_API_KEY).",
+  "llm_api_key": "",
+  "_trigger_key_note": "Leave blank for platform default: cmd_r on macOS, ctrl_r on Linux. A chord like '<ctrl>+<space>' enables press-to-toggle mode.",
+  "trigger_key": "",
+  "_ai_enabled_note": "Master AI switch. false = transcribe ONLY (paste the raw whisper transcript, no LLM call at all). true = transcribe + polish via the LLM.",
+  "ai_enabled": true,
+  "polish": {
+    "model": "qwen3:4b",
+    "system_prompt": "You are a dictation cleanup assistant. The user message is a speech-to-text transcript that may contain recognition errors, filler words (um, uh), false starts, and missing punctuation. Fix transcription mistakes using context, remove fillers and false starts, add correct punctuation and capitalization, and preserve the speaker's meaning and tone. Output ONLY the cleaned-up text — no preamble, no quotation marks, no 'Here is...', no commentary."
+  },
+  "paste_settle_ms": 80,
+  "paste_restore_ms": 250
+}

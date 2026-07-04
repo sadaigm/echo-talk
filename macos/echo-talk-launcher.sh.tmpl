@@ -1,0 +1,5 @@
+#!/bin/bash
+# Launcher inside EchoTalk.app/Contents/MacOS/. Keeps the package on PYTHONPATH so
+# `python -m echotalk` resolves regardless of the bundle's working directory.
+export PYTHONPATH="__SCRIPT_DIR__:${PYTHONPATH:-}"
+exec "__VENV_PYTHON__" -m echotalk "$@"

@@ -1,0 +1,11 @@
+# HTTP to whisper /inference + the OpenAI-compatible LLM endpoint
+requests>=2.31
+
+# Global hotkey listener + synthetic paste keystrokes
+pynput>=1.7.6
+
+# Clipboard save/set/restore (xclip/xsel on X11, pbcopy on mac, wl-copy on wayland)
+pyperclip>=1.8.2
+
+# NOTE: audio recording uses the OS's native recorder (arecord on Linux, sox/ffmpeg on
+# macOS) — no Python audio library, no PortAudio, no numpy. Nothing extra to pip-install.
