@@ -62,7 +62,7 @@ Shell out to the OS recorder (proven, already works in the Python POC):
 
 ### 3. Transcribe
 
-HTTP POST WAV to Whisper `/inference` (Jetson :18001, multipart `file`) → `{"text": ...}`. Strip non-speech tokens. Crate: `reqwest` (blocking). Same contract as the Python `transcriber.py`.
+HTTP POST WAV to Whisper `/inference` (Jetson `:8001`, multipart `file`) → `{"text": ...}`. Default URL `http://10.0.0.100:8001/inference`; override the whole URL with the `WHISPER_SERVER_URL` env var (mirrors the original `client.py`: `WHISPER_SERVER_URL = os.getenv("WHISPER_SERVER_URL", "http://10.0.0.100:8001/inference")`). Strip non-speech tokens. Crate: `reqwest` (blocking). Same contract as the Python `transcriber.py`.
 
 ### 4. Polish (optional)
 
@@ -77,7 +77,7 @@ Flow: save clipboard → set text → simulate Ctrl+V / Cmd+V → restore clipbo
 
 ### 6. Config
 
-`~/.echo-talk/config.json` (same schema as the Python POC): `jetson_ip`, `inference_url`, `llm_base_url`, `ai_enabled`, `polish.model`, trigger settings. Created from defaults on first run. No code edits to configure.
+`~/.echo-talk/config.json` (same schema as the Python POC): `jetson_ip`, `inference_url`, `llm_base_url`, `ai_enabled`, `polish.model`, trigger settings. Created from defaults on first run. No code edits to configure. `WHISPER_SERVER_URL` overrides the inference endpoint at runtime.
 
 ### 7. Installer (`install.sh`)
 
