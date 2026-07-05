@@ -1,0 +1,75 @@
+name: release
+
+# Build release tarballs on native runners for each target OS and attach them
+# to a single GitHub release for the tag. Reuses build.sh, which names assets
+# echotalk-<version>-<os>-<arch>.tar.gz — the version comes from Cargo.toml,
+# so every OS ships the same version under one tag. No source changes needed:
+# enigo gates its libei backend to non-macOS unix, so the code compiles on all
+# three targets as-is (Cocoa/CGEvent on macOS; evdev + libei on Linux).
+#
+# Triggers:
+#   - push of a v* tag (normal release path), and
+#   - workflow_dispatch with an existing vX.Y.Z tag (refresh assets; only
+#     available once this file is on the default branch).
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (vX.Y.Z) to (re)attach assets to'
+        required: true
+        type: string
+
+permissions:
+  contents: write  # `gh release` needs this to create the release and upload assets
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            label: Linux x64
+          - runner: macos-latest
+            label: macOS arm64
+          - runner: macos-13
+            label: macOS x64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux build deps
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libxkbcommon-dev
+
+      - name: Build & package tarball
+        run: ./build.sh
+
+      - name: Attach tarball to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          # tag push -> github.ref_name is the v* tag; manual run -> use the input.
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          [ -n "$TAG" ] || { echo "no tag resolved"; exit 1; }
+
+          # Create the release if it doesn't exist yet. `|| true` handles the
+          # matrix race: whichever job finishes first creates it, the others'
+          # create calls fail harmlessly. All then upload their own asset
+          # (different filenames, so --clobber never collides).
+          gh release create "$TAG" \
+            --title "EchoTalk ${TAG}" \
+            --generate-notes \
+            --verify-tag || true
+
+          gh release upload "$TAG" echotalk-*.tar.gz --clobber
+          echo "==> attached to release ${TAG}:"
+          gh release view "$TAG" --json assets -q '.assets[].name'
