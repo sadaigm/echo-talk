@@ -1,108 +1,71 @@
 #!/usr/bin/env bash
 #
-# EchoTalk installer.
-#   - creates a Python virtualenv and installs dependencies
-#   - writes ~/.echo-talk/config.json (prompts for the Jetson IP)
-#   - macOS:   builds + ad-hoc signs an EchoTalk.app bundle
-#   - Linux:   installs a .desktop launcher (+ autostart)
+# EchoTalk installer — no sudo. One-liner:
 #
-set -euo pipefail
+#   curl -fsSL https://raw.githubusercontent.com/sadaigm/echo-talk/main/install.sh | bash
+#
+# Downloads the prebuilt binary for your OS/arch from the GitHub release and
+# installs it to ~/.local/bin. Then run `echotalk --check`.
 
-SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-cd "$SCRIPT_DIR"
+set -eu
 
-VENV="$SCRIPT_DIR/.venv"
-PY="${PYTHON:-python3}"
+REPO="sadaigm/echo-talk"
+INSTALL_DIR="${ECHOTALK_INSTALL_DIR:-${HOME}/.local/bin}"
+VERSION="${ECHOTALK_VERSION:-latest}"
 
-echo "==> Creating virtualenv at $VENV"
-"$PY" -m venv "$VENV"
-"$VENV/bin/python" -m pip install --upgrade pip >/dev/null
-echo "==> Installing dependencies"
-"$VENV/bin/python" -m pip install -r "$SCRIPT_DIR/requirements.txt"
-
-# ---- user config (~/.echo-talk/config.json) ----
-mkdir -p "$HOME/.echo-talk"
-if [ ! -f "$HOME/.echo-talk/config.json" ]; then
-  cp "$SCRIPT_DIR/config.example.json" "$HOME/.echo-talk/config.json"
-  DEFAULT_IP="10.0.0.100"
-  IP=""
-  if [ -t 0 ]; then
-    read -r -p "Jetson Nano IP [$DEFAULT_IP]: " IP </dev/tty
-  fi
-  IP="${IP:-$DEFAULT_IP}"
-  "$VENV/bin/python" - "$HOME/.echo-talk/config.json" "$IP" <<'PY'
-import json, sys
-path, ip = sys.argv[1], sys.argv[2]
-with open(path) as f:
-    d = json.load(f)
-d["jetson_ip"] = ip
-with open(path, "w") as f:
-    json.dump(d, f, indent=2)
-PY
-  echo "==> Wrote $HOME/.echo-talk/config.json (jetson_ip=$IP)"
-else
-  echo "==> Keeping existing $HOME/.echo-talk/config.json"
-fi
-
-# ---- platform-specific launcher ----
-OS="$(uname -s)"
+# --- detect platform (must match build.sh naming) ---
+OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+ARCH="$(uname -m)"
 case "$OS" in
-  Darwin)
-    echo "==> Building EchoTalk.app"
-    APP="$SCRIPT_DIR/EchoTalk.app"
-    rm -rf "$APP"
-    mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+  darwin) OS="macos" ;;
+  linux)  OS="linux" ;;
+  *) echo "install.sh: unsupported OS '$OS'"; exit 1 ;;
+esac
+case "$ARCH" in
+  x86_64|amd64)  ARCH="x64" ;;
+  aarch64|arm64) ARCH="arm64" ;;
+  *) echo "install.sh: unsupported arch '$ARCH'"; exit 1 ;;
+esac
 
-    sed -e "s|__VENV_PYTHON__|$VENV/bin/python|g" \
-        -e "s|__SCRIPT_DIR__|$SCRIPT_DIR|g" \
-        "$SCRIPT_DIR/macos/echo-talk-launcher.sh.tmpl" > "$APP/Contents/MacOS/echo-talk"
-    chmod +x "$APP/Contents/MacOS/echo-talk"
+# --- resolve version (default: latest release tag) ---
+if [ "$VERSION" = "latest" ]; then
+  VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
+    | grep -m1 '"tag_name"' | sed -E 's/.*"([^"]+)".*/\1/')"
+  VERSION="${VERSION#v}"   # strip leading 'v'
+fi
+[ -n "$VERSION" ] || { echo "install.sh: could not resolve version"; exit 1; }
 
-    sed -e "s|__VERSION__|0.1.0|g" \
-        "$SCRIPT_DIR/macos/Info.plist.tmpl" > "$APP/Contents/Info.plist"
+TAR="echotalk-${VERSION}-${OS}-${ARCH}.tar.gz"
+URL="https://github.com/${REPO}/releases/download/v${VERSION}/${TAR}"
 
-    # Ad-hoc signing gives TCC a stable identity to attach grants to.
-    if command -v codesign >/dev/null 2>&1; then
-      codesign -s - --force --deep "$APP" 2>/dev/null || echo "   (codesign skipped)"
-    fi
+echo "==> downloading ${URL}"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+curl -fsSL "$URL" -o "${TMP}/${TAR}"
 
-    echo ""
-    echo "✅ Built $APP"
-    echo ""
-    echo "Next steps on macOS:"
-    echo "  1. Double-click EchoTalk.app  (or:  open \"$APP\")"
-    echo "  2. System Settings → Privacy & Security → grant EchoTalk:"
-    echo "       • Microphone"
-    echo "       • Accessibility"
-    echo "       • Input Monitoring"
-    echo "  3. Hold Right-Cmd (⌘), speak, release to paste."
-    echo "  Quit: python -m echotalk --stop   (or killall EchoTalk)"
-    ;;
-  Linux)
-    echo "==> Installing .desktop launcher"
-    APPS="$HOME/.local/share/applications"
-    AUTOSTART="$HOME/.config/autostart"
-    mkdir -p "$APPS" "$AUTOSTART"
-    sed -e "s|__VENV_PYTHON__|$VENV/bin/python|g" \
-        -e "s|__SCRIPT_DIR__|$SCRIPT_DIR|g" \
-        "$SCRIPT_DIR/linux/echotalk.desktop.tmpl" > "$APPS/echotalk.desktop"
-    cp "$APPS/echotalk.desktop" "$AUTOSTART/echotalk.desktop"
+echo "==> installing echotalk to ${INSTALL_DIR}"
+mkdir -p "$INSTALL_DIR"
+tar -xzf "${TMP}/${TAR}" -C "$INSTALL_DIR"
+chmod +x "${INSTALL_DIR}/echotalk"
 
-    echo ""
-    echo "✅ Installed $APPS/echotalk.desktop (+ autostart)"
-    echo ""
-    echo "System dependencies (run once):"
-    echo "  sudo apt install libportaudio2 xclip      # X11"
-    echo "  # or: sudo apt install libportaudio2 wl-clipboard   # Wayland"
-    echo ""
-    echo "Run now:"
-    echo "  $VENV/bin/python -m echotalk --check     # verify the server is reachable"
-    echo "  $VENV/bin/python -m echotalk             # start dictation"
-    echo ""
-    echo "Note: global hotkeys + synthetic paste need an X11/Xorg session (pynput is X11-only)."
-    ;;
+# --- PATH hint ---
+case ":${PATH}:" in
+  *":${INSTALL_DIR}:"*) ;;
   *)
-    echo "Unsupported OS: $OS (no launcher generated)."
-    echo "Run directly:  $VENV/bin/python -m echotalk"
+    echo
+    echo "NOTE: ${INSTALL_DIR} is not on your PATH. Add it, e.g.:"
+    echo "  echo 'export PATH=\"${INSTALL_DIR}:\$PATH\"' >> ~/.bashrc && source ~/.bashrc"
     ;;
 esac
+
+# --- platform first-run notes ---
+echo
+if [ "$OS" = "linux" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  echo "NOTE: Wayland session detected. Global key capture needs your user in the 'input' group:"
+  echo "  sudo usermod -aG input \$USER   (then log out/in — one-time)"
+fi
+
+echo
+echo "==> done. Next:"
+echo "  echotalk --check     # writes ~/.echo-talk/config.json + probes endpoints"
+echo "  echotalk             # daemon: trigger from config to dictate"

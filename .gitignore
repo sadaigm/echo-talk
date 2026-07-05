@@ -1,15 +1,3 @@
-# Python
-.venv/
-__pycache__/
-*.pyc
-*.pyo
-
-# PyInstaller
-build/
-dist/
-*.egg-info/
-
-# macOS
-.DS_Store
-PLAN.md
-context.md
+/target
+*.rs.bk
+*.tar.gz
